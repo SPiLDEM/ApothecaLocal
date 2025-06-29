@@ -3,6 +3,55 @@ import { supabase, clinicId } from './db.js';
 let selectedAppointment = null;
 let sortDesc = true;
 
+// Progress bar functions
+function startLoadingBar() {
+  const bar = document.getElementById('loading-bar');
+  bar.style.width = '0%';
+  bar.style.opacity = '1';
+  setTimeout(() => bar.style.width = '80%', 50);
+}
+
+function finishLoadingBar() {
+  const bar = document.getElementById('loading-bar');
+  bar.style.width = '100%';
+  setTimeout(() => {
+    bar.style.opacity = '0';
+    bar.style.width = '0%';
+  }, 500);
+}
+
+// Load and display clinic name from the database
+async function loadClinicName() {
+  const heading = document.getElementById('clinic-name');
+
+  const { data, error } = await supabase
+    .from('clinics')
+    .select('name')
+    .eq('id', clinicId)
+    .single();
+
+  if (error || !data) {
+    console.error('Failed to load clinic name:', error);
+    heading.innerText = 'Clinic Name Unavailable';
+  } else {
+    heading.innerText = data.name;
+  }
+}
+
+// Helper to convert 24-hr time string to 12-hr format
+function formatTimeTo12Hr(timeStr) {
+  if (!timeStr) return '';
+  const [hourStr, minuteStr] = timeStr.split(':');
+  let hour = parseInt(hourStr, 10);
+  const minute = minuteStr || '00';
+
+  const ampm = hour >= 12 ? 'PM' : 'AM';
+  hour = hour % 12;
+  if (hour === 0) hour = 12;
+
+  return `${hour}:${minute} ${ampm}`;
+}
+
 function showPage(page) {
   document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
   document.getElementById(page).style.display = 'block';
@@ -28,7 +77,11 @@ async function getPatientName(user_id) {
 }
 
 async function loadAppointments() {
+  startLoadingBar();
+
   const list = document.getElementById('appointments-list');
+  list.classList.add('loading');
+
   const { data, error } = await supabase
     .from('appointments')
     .select('*')
@@ -36,24 +89,45 @@ async function loadAppointments() {
     .eq('status', 'pending')
     .order('created_at', { ascending: !sortDesc });
 
-  if (error) return (list.innerHTML = 'Error loading data.');
+  if (error) {
+    list.innerHTML = 'Error loading data.';
+    list.classList.remove('loading');
+    finishLoadingBar();
+    return;
+  }
 
-  list.innerHTML = '';
+  const fragment = document.createDocumentFragment();
 
   for (const app of data) {
     const name = await getPatientName(app.user_id);
+    const time12Hr = formatTimeTo12Hr(app.time);
     const div = document.createElement('div');
     div.className = 'appointment';
     div.innerHTML = `
       <strong>${name}</strong><br>
       Date: ${app.date}<br>
-      Time: ${app.time}<br>
+      Time: ${time12Hr}<br>
       Reason: ${app.reason}<br>
-      <button onclick="updateAppointmentStatus('${app.id}', 'approved')">Approve</button>
-      <button onclick="updateAppointmentStatus('${app.id}', 'declined')">Decline</button>
+      <button onclick="approveAppointment('${app.id}')">Approve</button>
+      <button onclick="confirmAndDecline('${app.id}')">Decline</button>
     `;
-    list.appendChild(div);
+    fragment.appendChild(div);
   }
+
+  list.replaceChildren(fragment);
+  list.classList.remove('loading');
+  finishLoadingBar();
+}
+
+function confirmAndDecline(appointmentId) {
+  const confirmed = confirm("Are you sure you want to decline this appointment?");
+  if (confirmed) {
+    updateAppointmentStatus(appointmentId, 'declined');
+  }
+}
+
+async function approveAppointment(appointmentId) {
+  await updateAppointmentStatus(appointmentId, 'approved');
 }
 
 async function updateAppointmentStatus(id, status) {
@@ -67,6 +141,8 @@ async function updateAppointmentStatus(id, status) {
 }
 
 async function loadApprovedPatients() {
+  startLoadingBar();
+
   const list = document.getElementById('accommodated-list');
 
   const { data, error } = await supabase
@@ -76,19 +152,26 @@ async function loadApprovedPatients() {
     .eq('status', 'approved')
     .order('created_at', { ascending: !sortDesc });
 
-  if (error) return (list.innerHTML = 'Error loading data.');
+  if (error) {
+    list.innerHTML = 'Error loading data.';
+    finishLoadingBar();
+    return;
+  }
 
   list.innerHTML = '';
   for (const app of data) {
     const name = await getPatientName(app.user_id);
+    const time12Hr = formatTimeTo12Hr(app.time);
     const div = document.createElement('div');
     div.className = 'patient';
     div.innerHTML = `
-      <strong>${name}</strong> (${app.date} @ ${app.time})<br>
+      <strong>${name}</strong> (${app.date} @ ${time12Hr})<br>
       <button onclick='managePatient(${JSON.stringify(app)})'>Manage</button>
     `;
     list.appendChild(div);
   }
+
+  finishLoadingBar();
 }
 
 function managePatient(app) {
@@ -151,9 +234,19 @@ async function submitManagement() {
   }
 }
 
+// Run on page load
+loadClinicName();
 showPage('requests');
 
 setInterval(() => {
   const current = document.querySelector('.page:not([style*="display: none"])');
   if (current?.id === 'requests') loadAppointments();
-}, 30000);
+}, 10000);
+
+// Expose functions called by HTML onclick
+window.showPage = showPage;
+window.updateAppointmentStatus = updateAppointmentStatus;
+window.confirmAndDecline = confirmAndDecline;
+window.approveAppointment = approveAppointment;
+window.managePatient = managePatient;
+window.submitManagement = submitManagement;

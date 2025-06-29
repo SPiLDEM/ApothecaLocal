@@ -2,12 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Mod Dental Clinic Dashboard</title>
+  <title>Apotheca Appointments</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/png" href="apotheca_icon.png">
 </head>
 <body>
   <div class="container">
-    <h1>Mod Dental Clinic</h1>
+    <h1 id="clinic-name"></h1>
+
+    <div id="loading-bar"></div>
 
     <div class="tabs">
       <button onclick="showPage('requests')">Incoming Appointment Requests</button>
@@ -21,7 +24,6 @@
       </div>
       <div id="appointments-list">Loading...</div>
     </div>
-    
 
     <div id="accommodated" class="page" style="display:none">
       <h2>Accommodated Patients</h2>
