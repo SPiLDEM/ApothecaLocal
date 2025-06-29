@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Mod Dental Clinic Dashboard</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="container">
+    <h1>Mod Dental Clinic</h1>
+
+    <div class="tabs">
+      <button onclick="showPage('requests')">Incoming Appointment Requests</button>
+      <button onclick="showPage('accommodated')">Accommodated Patients</button>
+    </div>
+
+    <div id="requests" class="page">
+      <div class="appointments-header">
+        <h2>Incoming Appointment Requests</h2>
+        <button id="sort-toggle">Sort: Recent First</button>
+      </div>
+      <div id="appointments-list">Loading...</div>
+    </div>
+    
+
+    <div id="accommodated" class="page" style="display:none">
+      <h2>Accommodated Patients</h2>
+      <div id="accommodated-list">Loading...</div>
+    </div>
+
+    <div id="details" class="page" style="display:none">
+      <h2 id="details-title">Patient Details</h2>
+      <div id="details-content"></div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
