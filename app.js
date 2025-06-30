@@ -187,50 +187,81 @@ async function loadCompletedAppointments() {
 
   startLoadingBar();
 
-  const [appointmentsRes, patientsRes] = await Promise.all([
+  const [appointmentsRes, patientsRes, prescRes, billingRes] = await Promise.all([
     supabase
       .from('appointments')
       .select('*')
       .eq('clinic_id', clinicId)
-      .eq('status', 'completed')
-      .order('created_at', { ascending: !sortDesc }),
-    supabase
-      .from('patients')
-      .select('id, full_name, address')
+      .eq('status', 'completed'),
+    supabase.from('patients').select('id, full_name, address'),
+    supabase.from('prescriptions').select('*'),
+    supabase.from('billings').select('*')
   ]);
 
-  if (appointmentsRes.error || patientsRes.error) {
+  if (
+    appointmentsRes.error || patientsRes.error ||
+    prescRes.error || billingRes.error
+  ) {
     list.innerHTML = 'Error loading data.';
     finishLoadingBar();
     return;
   }
 
-  const patientMap = new Map();
-  for (const app of appointmentsRes.data) {
-    if (!patientMap.has(app.user_id)) patientMap.set(app.user_id, []);
-    patientMap.get(app.user_id).push(app);
-  }
-
   list.innerHTML = '';
 
-  for (const [userId, apps] of patientMap) {
+  const appointments = appointmentsRes.data;
+  const prescriptions = prescRes.data;
+  const billings = billingRes.data;
+
+  const patientAppointmentsMap = new Map();
+
+  for (const app of appointments) {
+    if (!patientAppointmentsMap.has(app.user_id)) {
+      patientAppointmentsMap.set(app.user_id, []);
+    }
+    patientAppointmentsMap.get(app.user_id).push(app);
+  }
+
+  // Helper: fuzzy match by ±1 day
+  function isWithinOneDay(a, b) {
+    const diff = Math.abs(new Date(a) - new Date(b));
+    return diff <= 86400000;
+  }
+
+  for (const [userId, apps] of patientAppointmentsMap) {
     const patient = patientsRes.data.find(p => p.id === userId);
     if (!patient) continue;
 
-    const latestApp = apps[apps.length - 1]; // Show the latest appointment in the list
+    // Check if at least one of this patient's appointments has matching prescription or billing
+    const hasMatch = apps.some(app => {
+      const appDate = new Date(app.date);
+
+      const prescMatch = prescriptions.some(p =>
+        p.user_id === userId &&
+        p.last_updated && isWithinOneDay(p.last_updated, appDate)
+      );
+
+      const billingMatch = billings.some(b =>
+        b.user_id === userId &&
+        b.due_date && isWithinOneDay(b.due_date, appDate)
+      );
+
+      return prescMatch || billingMatch;
+    });
+
+    if (!hasMatch) continue; // ❌ Skip patient if no match
+
+    // ✅ Show patient as a list item
+    const latestApp = apps[apps.length - 1];
     const time12Hr = formatTimeTo12Hr(latestApp.time);
 
     const div = document.createElement('div');
-    div.className = 'appointment'; // reusing your CSS class
+    div.className = 'appointment';
     div.style.cursor = 'pointer';
     div.onclick = () => loadPatientDetails(userId, apps);
 
     div.innerHTML = `
       <strong>${patient.full_name}</strong><br>
-      Address: ${patient.address || 'No address'}<br>
-      Date: ${latestApp.date}<br>
-      Time: ${time12Hr}<br>
-      Reason: ${latestApp.reason}
     `;
 
     list.appendChild(div);
@@ -241,34 +272,51 @@ async function loadCompletedAppointments() {
 
 async function loadPatientDetails(userId, appointments) {
   const content = document.getElementById('details-content');
-  document.getElementById('details-title').innerText = 'Appointment History';
+  const title = document.getElementById('details-title');
   content.innerHTML = '';
-  showPage('details');
+  showPage('details', { manageMode: true }); // hide the patient list
 
-  const [prescRes, billingRes] = await Promise.all([
+  // Fetch patient, prescriptions, and billings
+  const [patientRes, prescRes, billingRes] = await Promise.all([
+    supabase.from('patients').select('full_name, address').eq('id', userId).single(),
     supabase.from('prescriptions').select('*').eq('user_id', userId),
     supabase.from('billings').select('*').eq('user_id', userId)
   ]);
 
-  if (prescRes.error || billingRes.error) {
-    content.innerHTML = 'Error loading records.';
+  if (patientRes.error || prescRes.error || billingRes.error) {
+    content.innerHTML = 'Error loading details.';
     return;
+  }
+
+  const patient = patientRes.data;
+  const prescriptions = prescRes.data;
+  const billings = billingRes.data;
+
+  // 🟣 Add patient header + back button
+  title.innerHTML = `
+  <div style="text-align: left; font-size: 0.95rem; line-height: 1.4;">
+    <strong style="font-size: 1rem;">${patient.full_name}</strong><br>
+    <small style="font-size: 0.85rem;">${patient.address || 'No address provided'}</small><br>
+    <button class="sort-button" style="margin-top: 1em;" onclick="showPage('details')">← Back</button>
+  </div>
+  `;
+
+
+  // 🔄 Helper for fuzzy date matching
+  function isWithinOneDay(a, b) {
+    const diff = Math.abs(new Date(a) - new Date(b));
+    return diff <= 86400000;
   }
 
   for (const app of appointments) {
     const time12Hr = formatTimeTo12Hr(app.time);
     const appDate = new Date(app.date);
 
-    function isWithinOneDay(a, b) {
-  const diff = Math.abs(new Date(a) - new Date(b));
-  return diff <= 86400000; // 1 day in ms
-}
-
-    const prescriptions = prescRes.data.filter(p =>
+    const matchedPrescriptions = prescriptions.filter(p =>
       p.last_updated && isWithinOneDay(p.last_updated, appDate)
     );
 
-    const billings = billingRes.data.filter(b =>
+    const matchedBillings = billings.filter(b =>
       b.due_date && isWithinOneDay(b.due_date, appDate)
     );
 
@@ -277,7 +325,7 @@ async function loadPatientDetails(userId, appointments) {
     div.style.display = 'grid';
     div.style.gridTemplateColumns = '1fr 1fr 1fr';
     div.style.gap = '1em';
-    div.style.marginBottom = '1.5em';
+    div.style.marginTop = '1.5em';
 
     div.innerHTML = `
       <div>
@@ -286,13 +334,13 @@ async function loadPatientDetails(userId, appointments) {
         <strong>Reason:</strong><br>${app.reason}
       </div>
       <div>
-        ${prescriptions.length
-          ? prescriptions.map(p => `<div><strong>${p.name}</strong><br>${p.details}</div>`).join('<br>')
+        ${matchedPrescriptions.length
+          ? matchedPrescriptions.map(p => `<div><strong>${p.name}</strong><br>${p.details}</div>`).join('<br>')
           : 'No prescription'}
       </div>
       <div>
-        ${billings.length
-          ? billings.map(b => `<div><strong>${b.title}</strong><br>₱${b.amount}</div>`).join('<br>')
+        ${matchedBillings.length
+          ? matchedBillings.map(b => `<div><strong>${b.title}</strong><br>₱${b.amount}</div>`).join('<br>')
           : 'No billing'}
       </div>
     `;
