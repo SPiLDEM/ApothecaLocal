@@ -20,8 +20,35 @@ h1, h2 {
 }
 
 .tabs {
-  text-align: center;
+  display: flex;
+  width: 100%;
   margin-bottom: 25px;
+}
+
+.tabs button {
+  flex: 1;
+  margin: 0;
+  border-radius: 0;
+  padding: 12px 20px;
+  background-color: #9534db;
+  color: #fff;
+  border: none;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+
+.tabs button:first-child {
+  border-top-left-radius: 8px;
+  border-bottom-left-radius: 8px;
+}
+
+.tabs button:last-child {
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+
+.tabs button:hover {
+  background-color: #7311b9;
 }
 
 button {
@@ -39,7 +66,27 @@ button:hover {
   background-color: #7311b9;
 }
 
-/* sort button here */
+/* Sort Buttons Shared Class */
+.sort-button {
+  padding: 6px 12px;
+  background-color: #ffffff;
+  color: black;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background-color 0.3s;
+}
+
+.sort-button:hover {
+  background-color: #efeff6;
+}
+
+#sort-toggle, #accom-sort-toggle {
+  /* Optional: in case you use ids in HTML */
+}
+
+/* Appointments Styling */
 .appointment, .patient {
   border: 1px solid #ddd;
   padding: 20px;
@@ -77,49 +124,13 @@ label {
   margin-bottom: 1rem;
 }
 
-#sort-toggle {
-  padding: 6px 12px;
-  background-color: #ffffff;
-  color: black;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 14px;
-  transition: background-color 0.3s;
-}
-
-#sort-toggle:hover {
-  background-color: #efeff6;
-}
-/*Optimize Flicker*/
+/* Optimize Flicker */
 #appointments-list.loading {
   opacity: 0.5;
   transition: opacity 0.3s;
 }
 
-/*Patient Buttons*/
-.tabs {
-  display: flex;
-  width: 100%;
-  margin-bottom: 25px;
-}
-
-.tabs button {
-  flex: 1;               /* each button takes equal width */
-  margin: 0;             /* remove default margins */
-  border-radius: 0;      /* optional: square edges to join perfectly */
-}
-
-.tabs button:first-child {
-  border-top-left-radius: 8px;
-  border-bottom-left-radius: 8px;
-}
-
-.tabs button:last-child {
-  border-top-right-radius: 8px;
-  border-bottom-right-radius: 8px;
-}
-/*approve decline*/
+/* Approve / Decline Buttons */
 .appointment button {
   padding: 8px 16px;
   min-width: 100px;
@@ -132,15 +143,47 @@ label {
   margin-right: 0;
 }
 
+/* Loading Bar */
 #loading-bar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  height: 20px;
+  height: 4px;
+  width: 100%;
   background: linear-gradient(to right, #9534db, #7311b9);
-  width: 0;
-  z-index: 9999;
+  border-radius: 4px;
+  margin-bottom: 20px;
   transition: width 0.4s ease, opacity 0.4s ease;
-  opacity: 0; /* hidden by default */
+  opacity: 0;
 }
 
+/* Manage Layout */
+.manage-columns {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.manage-columns .column {
+  flex: 1;
+  min-width: 250px;
+}
+
+.manage-columns label {
+  display: block;
+  margin-top: 10px;
+  font-weight: bold;
+}
+
+.manage-columns input,
+.manage-columns textarea {
+  width: 100%;
+  padding: 6px;
+  margin-top: 4px;
+  box-sizing: border-box;
+}
+
+/* Completed Appointments */
+.completed-entry {
+  background: #f9f9f9;
+  margin-bottom: 1em;
+  border-radius: 6px;
+  padding: 1em;
+}
