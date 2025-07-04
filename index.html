@@ -5,24 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Appointments Dashboard</title>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" type="image/png" href=".apotheca_icon.png"/>
 </head>
 <body>
   <div class="container">
     <div id="loading-bar"></div>
-    <h1 id="clinic-name"></h1>
+
+    <h1 id="clinic-name">Mod Dental Clinic</h1>
     <h2>Apotheca Appointment management</h2>
 
+    <!-- Tab Navigation -->
     <div class="tabs">
       <button onclick="showPage('requests')">Requests</button>
       <button onclick="showPage('accommodated')">Accommodated</button>
-      <button onclick="showPage('details')">Details</button>
+      <button onclick="showPage('details')">Patients</button>
     </div>
 
     <!-- Requests Page -->
     <div id="requests" class="page">
       <div class="appointments-header">
         <h2>Requested Appointments</h2>
-        <button id="sort-toggle" onclick="toggleSort()">Sort: Newest</button>
+        <button id="sort-toggle">Sort: Newest</button>
       </div>
       <div id="appointments-list" class="appointments-list"></div>
     </div>
@@ -31,18 +34,28 @@
     <div id="accommodated" class="page">
       <div class="appointments-header">
         <h2>Accommodated Appointments</h2>
-      <button id="accom-sort-toggle" onclick="toggleSortAccom()">Sort: Newest</button>
+        <button id="accom-sort-toggle">Sort: Newest</button>
+      </div>
+      <div id="accommodated-list" class="appointments-list"></div>
     </div>
-    <div id="accommodated-list" class="appointments-list"></div>
-    </div>
-
-
 
     <!-- Details Page -->
     <div id="details" class="page">
       <h2 id="details-title">Patient Details</h2>
       <div id="details-content"></div>
-      <div id="completed-list"></div>
+
+      <!-- This section will be hidden when viewing a specific patient -->
+      <div id="patient-list-section">
+        <div class="details-header">
+          <h3>List of Patients</h3>
+          <input
+            type="text"
+            id="patient-search"
+            placeholder="Search patient name"
+          />
+        </div>
+        <div id="completed-list"></div>
+      </div>
     </div>
   </div>
 

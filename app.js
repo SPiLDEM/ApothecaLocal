@@ -50,13 +50,17 @@ function showPage(page, options = {}) {
 
   if (page === 'details') {
     const isManage = options.manageMode === true;
+
+    document.getElementById('details-title').innerHTML = '';
+    document.getElementById('details-content').innerHTML = '';
+
+    const patientSection = document.getElementById('patient-list-section');
+
     if (!isManage) {
-      document.getElementById('details-title').innerHTML = '';
-      document.getElementById('details-content').innerHTML = '';
-      document.getElementById('completed-list').style.display = 'block';
+      patientSection.style.display = ''; // Show patient list
       loadCompletedAppointments();
     } else {
-      document.getElementById('completed-list').style.display = 'none';
+      patientSection.style.display = 'none'; // Hide patient list
     }
   }
 }
@@ -78,12 +82,13 @@ window.toggleSortAccom = function () {
 async function getPatientInfo(user_id) {
   const { data, error } = await supabase
     .from('patients')
-    .select('full_name, address')
+    .select('full_name, address, gender')
     .eq('id', user_id)
     .single();
-  return error ? { name: 'Unknown', address: 'No address' } : {
+  return error ? { name: 'Unknown', address: 'No address', gender: 'N/A' } : {
     name: data.full_name,
-    address: data.address
+    address: data.address,
+    gender: data.gender || 'N/A'
   };
 }
 
@@ -104,18 +109,22 @@ async function loadAppointments() {
     finishLoadingBar();
     return;
   }
-
+  
+  //request appointment users
   list.innerHTML = '';
-  for (const app of data) {
-    const { name } = await getPatientInfo(app.user_id);
+  for (const app of data) { 
+    const { name, gender } = await getPatientInfo(app.user_id);
     const time12Hr = formatTimeTo12Hr(app.time);
     const div = document.createElement('div');
     div.className = 'appointment';
     div.innerHTML = `
       <strong>${name}</strong><br>
+      Gender: ${gender}<br>
       Date: ${app.date}<br>
       Time: ${time12Hr}<br>
       Reason: ${app.reason}<br>
+      Specialization: ${app.title }<br>
+      Doctor: <input type="text" id="doctor-${app.id}" value="${app.subtitle || ''}" style="width: 200px;" /><br>
       <button onclick="confirmAndApprove('${app.id}')">Approve</button>
       <button onclick="confirmAndDecline('${app.id}')">Decline</button>
     `;
@@ -127,21 +136,38 @@ async function loadAppointments() {
 
 // Approve/Decline
 function confirmAndApprove(id) {
-  if (confirm("Approve this appointment?")) updateAppointmentStatus(id, 'approved');
+  const doctorInput = document.getElementById(`doctor-${id}`);
+  const doctorName = doctorInput ? doctorInput.value.trim() : '';
+  if (!doctorName) {
+    alert("Please input a doctor's name before approving.");
+    doctorInput.focus();
+    return;
+  }
+
+  if (confirm("Approve this appointment?")) {
+    updateAppointmentStatus(id, 'approved', doctorName);
+  }
 }
 
 function confirmAndDecline(id) {
   if (confirm("Decline this appointment?")) updateAppointmentStatus(id, 'declined');
 }
 
-async function updateAppointmentStatus(id, status) {
+async function updateAppointmentStatus(id, status, doctorName = null) {
+  const updateFields = { status };
+  if (doctorName !== null) {
+    updateFields.subtitle = doctorName;
+  }
+
   const { error } = await supabase
     .from('appointments')
-    .update({ status })
+    .update(updateFields)
     .eq('id', id);
+
   if (!error) loadAppointments();
   else alert('Failed to update status.');
 }
+
 
 // Accommodated
 async function loadApprovedPatients() {
@@ -163,15 +189,17 @@ async function loadApprovedPatients() {
 
   list.innerHTML = '';
   for (const app of data) {
-    const { name } = await getPatientInfo(app.user_id);
+    const { name, gender } = await getPatientInfo(app.user_id);
     const time12Hr = formatTimeTo12Hr(app.time);
     const div = document.createElement('div');
     div.className = 'patient';
     div.innerHTML = `
       <strong>${name}</strong><br>
+      Gender: ${gender}<br>
       Date: ${app.date}<br>
       Time: ${time12Hr}<br>
       Reason: ${app.reason}<br>
+      Specialization: ${app.title }<br>
       <button onclick='managePatient(${JSON.stringify(app)})'>Manage</button>
     `;
     list.appendChild(div);
@@ -222,7 +250,7 @@ async function loadCompletedAppointments() {
     patientAppointmentsMap.get(app.user_id).push(app);
   }
 
-  // Helper: fuzzy match by ±1 day
+
   function isWithinOneDay(a, b) {
     const diff = Math.abs(new Date(a) - new Date(b));
     return diff <= 86400000;
@@ -249,9 +277,9 @@ async function loadCompletedAppointments() {
       return prescMatch || billingMatch;
     });
 
-    if (!hasMatch) continue; // ❌ Skip patient if no match
+    if (!hasMatch) continue; // Skip patient if no match
 
-    // ✅ Show patient as a list item
+    // Show patient as a list item
     const latestApp = apps[apps.length - 1];
     const time12Hr = formatTimeTo12Hr(latestApp.time);
 
@@ -270,13 +298,27 @@ async function loadCompletedAppointments() {
   finishLoadingBar();
 }
 
+// Search filter for completed-list
+document.addEventListener('DOMContentLoaded', () => {
+  const searchInput = document.getElementById('patient-search');
+  if (searchInput) {
+    searchInput.addEventListener('input', function () {
+      const query = this.value.toLowerCase();
+      const patients = document.querySelectorAll('#completed-list .appointment');
+      patients.forEach(patient => {
+        const name = patient.textContent.toLowerCase();
+        patient.style.display = name.includes(query) ? '' : 'none';
+      });
+    });
+  }
+});
+
 async function loadPatientDetails(userId, appointments) {
   const content = document.getElementById('details-content');
   const title = document.getElementById('details-title');
   content.innerHTML = '';
-  showPage('details', { manageMode: true }); // hide the patient list
+  showPage('details', { manageMode: true });
 
-  // Fetch patient, prescriptions, and billings
   const [patientRes, prescRes, billingRes] = await Promise.all([
     supabase.from('patients').select('full_name, address').eq('id', userId).single(),
     supabase.from('prescriptions').select('*').eq('user_id', userId),
@@ -292,33 +334,30 @@ async function loadPatientDetails(userId, appointments) {
   const prescriptions = prescRes.data;
   const billings = billingRes.data;
 
-  // 🟣 Add patient header + back button
   title.innerHTML = `
-  <div style="text-align: left; font-size: 0.95rem; line-height: 1.4;">
-    <strong style="font-size: 1rem;">${patient.full_name}</strong><br>
-    <small style="font-size: 0.85rem;">${patient.address || 'No address provided'}</small><br>
-    <button class="sort-button" style="margin-top: 1em;" onclick="showPage('details')">← Back</button>
-  </div>
+    <div style="text-align: left; font-size: 0.95rem; line-height: 1.4;">
+      <strong style="font-size: 1rem;">${patient.full_name}</strong><br>
+      <small style="font-size: 0.85rem;">${patient.address || 'No address provided'}</small><br>
+      <button class="sort-button" style="margin-top: 1em;" onclick="showPage('details')">← Back</button>
+    </div>
   `;
 
-
-  // 🔄 Helper for fuzzy date matching
-  function isWithinOneDay(a, b) {
-    const diff = Math.abs(new Date(a) - new Date(b));
-    return diff <= 86400000;
+  function getDateOnly(isoDateTime) {
+    if (!isoDateTime) return null;
+    return isoDateTime.split('T')[0];
   }
 
   for (const app of appointments) {
     const time12Hr = formatTimeTo12Hr(app.time);
-    const appDate = new Date(app.date);
 
-    const matchedPrescriptions = prescriptions.filter(p =>
-      p.last_updated && isWithinOneDay(p.last_updated, appDate)
-    );
+  const matchedPrescriptions = prescriptions.filter(p =>
+    p.appointment_id === app.id
+  );
 
-    const matchedBillings = billings.filter(b =>
-      b.due_date && isWithinOneDay(b.due_date, appDate)
-    );
+  const matchedBillings = billings.filter(b =>
+    b.appointment_id === app.id
+  );
+
 
     const div = document.createElement('div');
     div.className = 'completed-entry';
@@ -334,13 +373,23 @@ async function loadPatientDetails(userId, appointments) {
         <strong>Reason:</strong><br>${app.reason}
       </div>
       <div>
+        <strong>Doctor:</strong><br>${app.subtitle || 'Unknown'}<br><br>
         ${matchedPrescriptions.length
           ? matchedPrescriptions.map(p => `<div><strong>${p.name}</strong><br>${p.details}</div>`).join('<br>')
           : 'No prescription'}
       </div>
       <div>
         ${matchedBillings.length
-          ? matchedBillings.map(b => `<div><strong>${b.title}</strong><br>₱${b.amount}</div>`).join('<br>')
+          ? matchedBillings.map(b => `
+              <div>
+                <strong>${b.title}</strong><br>
+                  ₱${b.amount}<br>
+                  <strong>Status:</strong> ${b.status}<br>
+                  ${b.status === 'unpaid'
+                  ? `<button onclick="markBillingAsPaid('${b.id}')">Mark as Paid</button>`
+                  : ''}
+              </div>
+            `).join('<br>')
           : 'No billing'}
       </div>
     `;
@@ -349,10 +398,28 @@ async function loadPatientDetails(userId, appointments) {
   }
 }
 
+//Paid Buuuon pop up alert
+window.markBillingAsPaid = async function (billingId) {
+  if (!confirm("Mark this billing as paid?")) return;
+
+  const { error } = await supabase
+    .from('billings')
+    .update({ status: 'paid' })
+    .eq('id', billingId);
+
+  if (error) {
+    alert('Failed to update billing status.');
+    console.error(error);
+  } else {
+    alert('Billing marked as paid.');
+    location.reload(); // ✅ Fully reload the page
+  }
+};
+
 // Manage Patient
 async function managePatient(app) {
   selectedAppointment = app;
-  const { name, address } = await getPatientInfo(app.user_id);
+  const { name, address, gender } = await getPatientInfo(app.user_id);
   const time12Hr = formatTimeTo12Hr(app.time);
   const today = new Date().toISOString().split('T')[0];
 
@@ -360,18 +427,21 @@ async function managePatient(app) {
     <div style="text-align: left; font-size: 0.95rem; line-height: 1.4;">
       ${name}<br>
       <small style="font-size: 0.85rem;">${address}</small><br>
+      <strong>Gender:</strong> ${gender}<br>
       <strong>Date:</strong> ${app.date}<br>
       <strong>Time:</strong> ${time12Hr}<br>
-      <strong>Reason:</strong> ${app.reason}
+      <strong>Reason:</strong> ${app.reason}<br>
+      <strong>Doctor:</strong> ${app.subtitle}<br>
+      <strong>Specialization:</strong> ${app.title}<br>
     </div>
   `;
-
+// insert data
   document.getElementById('details-content').innerHTML = `
     <div class="manage-columns">
       <div class="column">
         <h3>Prescription</h3>
-        <label>Doctor's Name</label>
-        <input type="text" id="presc-name" />
+        <label>Medicine</label>
+        <input type="text" id="presc-name" /> 
         <label>Prescription Details</label>
         <textarea id="presc-details"></textarea>
       </div>
@@ -390,6 +460,7 @@ async function managePatient(app) {
       <button class="sort-button" onclick="showPage('accommodated')">Back</button>
     </div>
   `;
+
 
   showPage('details', { manageMode: true });
 }
@@ -412,8 +483,9 @@ async function submitManagement() {
     user_id: userId,
     name: prescName || null,
     details: prescDetails || null,
-    icon: '💊',
-    color: 'blue'
+    icon: 'pill',
+    color: 'blue',
+    appointment_id: appointmentId  // ✅ Link to appointment
   };
 
   const billing = {
@@ -422,7 +494,8 @@ async function submitManagement() {
     amount: billingAmount ? parseFloat(billingAmount) : null,
     due_date: billingDue || null,
     status: 'unpaid',
-    description: `Billing for service on ${selectedAppointment.date}`
+    description: `Billing for service on ${selectedAppointment.date}`,
+    appointment_id: appointmentId  // ✅ Link to appointment
   };
 
   const [prescRes, billRes, apptRes] = await Promise.all([
