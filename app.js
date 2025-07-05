@@ -3,6 +3,7 @@ import { supabase, clinicId } from './db.js';
 let selectedAppointment = null;
 let sortDesc = true;
 let sortDescAccom = true;
+let freezeAutoRefresh = false;
 
 // Progress bar
 function startLoadingBar() {
@@ -41,26 +42,25 @@ function formatTimeTo12Hr(timeStr) {
   return `${hour}:${minute} ${ampm}`;
 }
 
+
 function showPage(page, options = {}) {
-  document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
-  document.getElementById(page).style.display = 'block';
+    document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
+    document.getElementById(page).style.display = 'block';
 
-  if (page === 'requests') loadAppointments();
-  if (page === 'accommodated') loadApprovedPatients();
+    if (page === 'requests') loadAppointments();
+    if (page === 'accommodated') loadApprovedPatients();
 
-  if (page === 'details') {
+    if (page === 'details') {
     const isManage = options.manageMode === true;
-
-    document.getElementById('details-title').innerHTML = '';
-    document.getElementById('details-content').innerHTML = '';
-
-    const patientSection = document.getElementById('patient-list-section');
-
     if (!isManage) {
-      patientSection.style.display = ''; // Show patient list
+      document.getElementById('details-title').innerHTML = '';
+      document.getElementById('details-content').innerHTML = '';
+      document.getElementById('completed-list').style.display = '';
+      document.getElementById('patient-list-section').style.display = '';
       loadCompletedAppointments();
     } else {
-      patientSection.style.display = 'none'; // Hide patient list
+      document.getElementById('completed-list').style.display = 'none';
+      document.getElementById('patient-list-section').style.display = 'none';
     }
   }
 }
@@ -109,12 +109,13 @@ async function loadAppointments() {
     finishLoadingBar();
     return;
   }
-  
-  //request appointment users
+
+  // Clear and render appointment requests
   list.innerHTML = '';
-  for (const app of data) { 
+  for (const app of data) {
     const { name, gender } = await getPatientInfo(app.user_id);
     const time12Hr = formatTimeTo12Hr(app.time);
+
     const div = document.createElement('div');
     div.className = 'appointment';
     div.innerHTML = `
@@ -123,12 +124,22 @@ async function loadAppointments() {
       Date: ${app.date}<br>
       Time: ${time12Hr}<br>
       Reason: ${app.reason}<br>
-      Specialization: ${app.title }<br>
+      Specialization: ${app.title}<br>
       Doctor: <input type="text" id="doctor-${app.id}" value="${app.subtitle || ''}" style="width: 200px;" /><br>
       <button onclick="confirmAndApprove('${app.id}')">Approve</button>
       <button onclick="confirmAndDecline('${app.id}')">Decline</button>
     `;
+
     list.appendChild(div);
+
+    // Freeze auto-refresh when doctor input is focused
+    setTimeout(() => {
+      const input = document.getElementById(`doctor-${app.id}`);
+      if (input) {
+        input.addEventListener('focus', () => freezeAutoRefresh = true);
+        input.addEventListener('blur', () => freezeAutoRefresh = false);
+      }
+    }, 0);
   }
 
   finishLoadingBar();
@@ -199,7 +210,7 @@ async function loadApprovedPatients() {
       Date: ${app.date}<br>
       Time: ${time12Hr}<br>
       Reason: ${app.reason}<br>
-      Specialization: ${app.title }<br>
+      Doctor: ${app.subtitle || 'Unknown'}<br>
       <button onclick='managePatient(${JSON.stringify(app)})'>Manage</button>
     `;
     list.appendChild(div);
@@ -412,7 +423,7 @@ window.markBillingAsPaid = async function (billingId) {
     console.error(error);
   } else {
     alert('Billing marked as paid.');
-    location.reload(); // ✅ Fully reload the page
+    location.reload(); // Fully reload the page
   }
 };
 
@@ -422,6 +433,7 @@ async function managePatient(app) {
   const { name, address, gender } = await getPatientInfo(app.user_id);
   const time12Hr = formatTimeTo12Hr(app.time);
   const today = new Date().toISOString().split('T')[0];
+
 
   document.getElementById('details-title').innerHTML = `
     <div style="text-align: left; font-size: 0.95rem; line-height: 1.4;">
@@ -435,6 +447,7 @@ async function managePatient(app) {
       <strong>Specialization:</strong> ${app.title}<br>
     </div>
   `;
+  document.getElementById('patient-list-section').style.display = 'none';
 // insert data
   document.getElementById('details-content').innerHTML = `
     <div class="manage-columns">
@@ -484,8 +497,7 @@ async function submitManagement() {
     name: prescName || null,
     details: prescDetails || null,
     icon: 'pill',
-    color: 'blue',
-    appointment_id: appointmentId  // ✅ Link to appointment
+    color: 'blue'
   };
 
   const billing = {
@@ -494,8 +506,7 @@ async function submitManagement() {
     amount: billingAmount ? parseFloat(billingAmount) : null,
     due_date: billingDue || null,
     status: 'unpaid',
-    description: `Billing for service on ${selectedAppointment.date}`,
-    appointment_id: appointmentId  // ✅ Link to appointment
+    description: `Billing for service on ${selectedAppointment.date}`
   };
 
   const [prescRes, billRes, apptRes] = await Promise.all([
@@ -515,6 +526,7 @@ async function submitManagement() {
 
 // Auto-refresh requests
 setInterval(() => {
+  if (freezeAutoRefresh) return;
   const current = document.querySelector('.page:not([style*="display: none"])');
   if (current?.id === 'requests') loadAppointments();
 }, 10000);
