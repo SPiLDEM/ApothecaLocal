@@ -478,22 +478,22 @@ async function managePatient(app) {
   showPage('details', { manageMode: true });
 }
 
-// Submit Management
 async function submitManagement() {
   const userId = selectedAppointment.user_id;
   const appointmentId = selectedAppointment.id;
 
-  const prescName = document.getElementById('presc-name').value.trim();
-  const prescDetails = document.getElementById('presc-details').value.trim();
-  const billingTitle = document.getElementById('billing-title').value.trim();
-  const billingAmount = document.getElementById('billing-amount').value.trim();
-  const billingDue = document.getElementById('billing-due').value.trim();
+  const prescName = document.getElementById('presc-name')?.value.trim() || '';
+  const prescDetails = document.getElementById('presc-details')?.value.trim() || '';
+  const billingTitle = document.getElementById('billing-title')?.value.trim() || '';
+  const billingAmount = document.getElementById('billing-amount')?.value.trim() || '';
+  const billingDue = document.getElementById('billing-due')?.value.trim() || '';
 
   const anyEmpty = !prescName || !prescDetails || !billingTitle || !billingAmount || !billingDue;
   if (anyEmpty && !confirm("Some fields are empty. Submit anyway with null values?")) return;
 
   const presc = {
     user_id: userId,
+    appointment_id: appointmentId,  // ✅ link to appointment
     name: prescName || null,
     details: prescDetails || null,
     icon: 'pill',
@@ -502,6 +502,7 @@ async function submitManagement() {
 
   const billing = {
     user_id: userId,
+    appointment_id: appointmentId,  // ✅ link to appointment
     title: billingTitle || null,
     amount: billingAmount ? parseFloat(billingAmount) : null,
     due_date: billingDue || null,
